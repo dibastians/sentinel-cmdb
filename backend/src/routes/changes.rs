@@ -132,6 +132,18 @@ pub async fn create_change(
     Ok((StatusCode::CREATED, Json(view)))
 }
 
+/// Urutan status RFC. Perubahan hanya bisa dikerjakan setelah disetujui.
+fn can_transition(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        ("draft", "pending_approval")
+            | ("pending_approval", "approved" | "rejected")
+            | ("approved", "in_progress" | "completed")
+            | ("in_progress", "completed" | "rolled_back")
+            | ("completed", "rolled_back")
+    )
+}
+
 pub async fn update_change_status(
     State(state): State<AppState>,
     auth_user: AuthUser,
@@ -147,28 +159,45 @@ pub async fn update_change_status(
         auth_user.require_role(&["admin", "editor"])?;
     }
 
-    let res = if target_status == "approved" {
+    // Baris dikunci supaya dua orang tidak mengubah status yang sama bersamaan.
+    let mut tx = state.pool.begin().await?;
+    let (current, requested_by): (String, Option<Uuid>) =
+        sqlx::query_as("SELECT status, requested_by FROM change_requests WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Change request tidak ditemukan".into()))?;
+
+    if !can_transition(&current, &target_status) {
+        return Err(AppError::BadRequest(format!(
+            "Status RFC tidak bisa diubah dari '{current}' ke '{target_status}'"
+        )));
+    }
+    if target_status == "approved" && requested_by == Some(auth_user.id) {
+        return Err(AppError::Forbidden(
+            "RFC buatan sendiri harus disetujui admin lain".into(),
+        ));
+    }
+
+    if target_status == "approved" {
         sqlx::query(
             "UPDATE change_requests SET status = $2, approved_by = $3, approved_at = NOW(), updated_at = NOW() WHERE id = $1",
         )
         .bind(id)
         .bind(&target_status)
         .bind(auth_user.id)
-        .execute(&state.pool)
-        .await?
+        .execute(&mut *tx)
+        .await?;
     } else {
         sqlx::query(
             "UPDATE change_requests SET status = $2, updated_at = NOW() WHERE id = $1",
         )
         .bind(id)
         .bind(&target_status)
-        .execute(&state.pool)
-        .await?
-    };
-
-    if res.rows_affected() == 0 {
-        return Err(AppError::NotFound("Change request tidak ditemukan".into()));
+        .execute(&mut *tx)
+        .await?;
     }
+    tx.commit().await?;
 
     let _ = write_audit(
         &state.pool,
@@ -177,7 +206,7 @@ pub async fn update_change_status(
         "RFC_STATUS_UPDATED",
         "change_request",
         Some(&id.to_string()),
-        json!({ "status": target_status }),
+        json!({ "from": current, "status": target_status }),
     )
     .await;
 
@@ -208,4 +237,19 @@ pub async fn update_change_status(
     .await?;
 
     Ok(Json(view))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_transition;
+
+    #[test]
+    fn rfc_harus_disetujui_sebelum_dikerjakan() {
+        assert!(can_transition("pending_approval", "approved"));
+        assert!(can_transition("approved", "completed"));
+        assert!(!can_transition("pending_approval", "in_progress"));
+        assert!(!can_transition("pending_approval", "completed"));
+        assert!(!can_transition("rejected", "approved"));
+        assert!(!can_transition("completed", "approved"));
+    }
 }
