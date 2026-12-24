@@ -1,7 +1,8 @@
 """Uji API dari ujung ke ujung. Jalankan backend dengan SEED_DEMO_DATA=true di database kosong.
+SEED_DEMO_PASSWORD harus sama untuk backend dan tes ini.
 Alamat lain: python3 scripts/uji_api.py http://localhost:8080/api"""
 
-import json, re, sys, urllib.error, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,8 +44,8 @@ def login(e, p):
 
 seed = open(ROOT / "backend/src/seed.rs").read()
 em = re.findall(r"'([\w.]+@cmdb\.local)', '", seed)
-pw = re.findall(r'hash_password\("([^"]+)"', seed)
-A, E, V = [login(e, p) for e, p in zip(em, pw)]
+pw = os.environ["SEED_DEMO_PASSWORD"]
+A, E, V = [login(e, pw) for e in em[:3]]
 gagal = 0
 
 

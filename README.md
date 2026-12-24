@@ -33,9 +33,9 @@ Perlu Rust, Node.js 20 atau lebih baru, dan PostgreSQL 15 atau lebih baru.
 3. Jalankan backend: `cd backend && cargo run`
 4. Jalankan frontend: `cd frontend && npm install && npm run dev`, lalu buka http://localhost:5173
 
-Admin pertama dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD`. Untuk mencoba dengan data contoh, isi `SEED_DEMO_DATA=true`. Akun contohnya ada di `backend/src/seed.rs` dan passwordnya diketahui umum, jadi jangan dipakai di server.
+Admin pertama dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD`. Untuk mencoba dengan data contoh, isi `SEED_DEMO_DATA=true` dan `SEED_DEMO_PASSWORD` (minimal 12 karakter). Akun contohnya `admin@cmdb.local`, `ops@cmdb.local`, dan `auditor@cmdb.local`. Ketiganya memakai password itu, jadi jangan dipakai di server.
 
-Tes: `cargo test` di `backend`, dan `python3 scripts/uji_api.py` saat backend berjalan dengan data contoh.
+Tes: `cargo test` di `backend`, dan `python3 scripts/uji_api.py` saat backend berjalan dengan data contoh. Isi `SEED_DEMO_PASSWORD` yang sama di terminal tempat tes dijalankan.
 
 ## Dokumen
 
