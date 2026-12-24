@@ -2,7 +2,7 @@
 
 CMDB (Configuration Management Database) open source yang menemukan aset TI secara otomatis, mencatat perubahannya, lalu menanyakan alasannya.
 
-> **Status: tahap perencanaan.** Belum ada aplikasi yang bisa dipasang. Isi repo ini baru dokumen rancangan dan masih bisa berubah.
+> **Status: kode awal, belum untuk dipakai di server.** Inventaris, relasi, perubahan (RFC), CSV, dan log audit sudah bisa dicoba di komputer sendiri. Penemuan aset otomatis belum dibuat.
 
 ## Masalah yang ingin diselesaikan
 
@@ -23,6 +23,19 @@ Pindai otomatis → Temukan perubahan → Tanya alasannya → Riwayat dan bukti 
 - Pengajuan dan persetujuan perubahan
 - Laporan untuk auditor
 - Bisa dipasang di cloud maupun di server sendiri
+
+## Mencoba di komputer sendiri
+
+Perlu Rust, Node.js 20 atau lebih baru, dan PostgreSQL 15 atau lebih baru.
+
+1. Buat database `sentinel_cmdb` (di Windows bisa memakai `scripts/setup-db.ps1`).
+2. Salin `backend/.env.example` menjadi `backend/.env`, lalu isi. `JWT_SECRET` wajib minimal 32 karakter acak.
+3. Jalankan backend: `cd backend && cargo run`
+4. Jalankan frontend: `cd frontend && npm install && npm run dev`, lalu buka http://localhost:5173
+
+Admin pertama dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD`. Untuk mencoba dengan data contoh, isi `SEED_DEMO_DATA=true`. Akun contohnya ada di `backend/src/seed.rs` dan passwordnya diketahui umum, jadi jangan dipakai di server.
+
+Tes: `cargo test` di `backend`, dan `python3 scripts/uji_api.py` saat backend berjalan dengan data contoh.
 
 ## Dokumen
 

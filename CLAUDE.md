@@ -12,4 +12,9 @@ CMDB open source: Rust (Axum, SQLx), PostgreSQL, dan React.
 - Dokumen ditulis dalam bahasa Indonesia yang sederhana.
 
 ## Status
-Masih tahap perencanaan. Kode awal ada di branch `kode-awal` dan belum pernah di-build. Password contoh dan kunci JWT bawaannya wajib diganti sebelum dipasang.
+Kode awal sudah bisa di-build dan dijalankan di komputer sendiri, tetapi belum untuk server. Penemuan aset otomatis belum dibuat.
+
+## Perintah
+- Backend: `cargo test` dan `cargo build` di `backend/`
+- Frontend: `npm run build` di `frontend/`
+- Uji API: `python3 scripts/uji_api.py`, saat backend berjalan dengan `SEED_DEMO_DATA=true`
