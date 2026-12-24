@@ -38,7 +38,13 @@ pub async fn seed_if_empty(pool: &PgPool) -> AppResult<()> {
         return create_first_admin(pool).await;
     }
 
-    tracing::warn!("SEED_DEMO_DATA aktif: akun contoh memakai password yang diketahui umum. Jangan dipakai di server.");
+    let demo_password = std::env::var("SEED_DEMO_PASSWORD").unwrap_or_default();
+    if demo_password.len() < 12 {
+        tracing::warn!("SEED_DEMO_DATA aktif, tetapi SEED_DEMO_PASSWORD belum diisi (minimal 12 karakter). Data contoh tidak dibuat.");
+        return Ok(());
+    }
+
+    tracing::warn!("SEED_DEMO_DATA aktif: tiga akun contoh memakai password yang sama. Jangan dipakai di server.");
     tracing::info!("Seeding initial Sentinel CMDB users, CIs, relationships, and RFCs...");
 
     let admin_id = Uuid::new_v4();
@@ -57,9 +63,9 @@ pub async fn seed_if_empty(pool: &PgPool) -> AppResult<()> {
     .bind(admin_id)
     .bind(ops_id)
     .bind(auditor_id)
-    .bind(hash_password("ChangeMeAdmin!123")?)
-    .bind(hash_password("ChangeMeOps!123")?)
-    .bind(hash_password("ChangeMeAudit!123")?)
+    .bind(hash_password(&demo_password)?)
+    .bind(hash_password(&demo_password)?)
+    .bind(hash_password(&demo_password)?)
     .execute(pool)
     .await?;
 

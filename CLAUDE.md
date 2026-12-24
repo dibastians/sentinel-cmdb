@@ -17,4 +17,4 @@ Kode awal sudah bisa di-build dan dijalankan di komputer sendiri, tetapi belum u
 ## Perintah
 - Backend: `cargo test` dan `cargo build` di `backend/`
 - Frontend: `npm run build` di `frontend/`
-- Uji API: `python3 scripts/uji_api.py`, saat backend berjalan dengan `SEED_DEMO_DATA=true`
+- Uji API: `python3 scripts/uji_api.py`, saat backend berjalan dengan `SEED_DEMO_DATA=true`. Isi `SEED_DEMO_PASSWORD` yang sama untuk backend dan tes
