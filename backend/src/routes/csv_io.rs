@@ -118,6 +118,105 @@ pub async fn export_cis_csv(
     ))
 }
 
+const CI_COLUMNS: &str = "id, ci_code, name, ci_type, status, environment, owner_name, owner_email,
+    custodian_name, department, location, vendor, ip_address, hostname, version,
+    confidentiality, integrity, availability, data_classification, criticality_score,
+    iso_control_ref, review_due_date, warranty_expiry, description, attributes, tags,
+    created_at, updated_at";
+
+/// Menyimpan satu baris CSV beserta riwayatnya. Kolom yang kosong atau tidak ada
+/// di CSV tidak menimpa data lama; untuk CI baru dipakai nilai bawaan.
+async fn import_row(state: &AppState, user: &AuthUser, row: CsvImportRow) -> AppResult<()> {
+    let lower = |v: Option<String>| v.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+    let ci_code = row.ci_code.trim().to_uppercase();
+    let name = row.name.trim().to_string();
+    if ci_code.is_empty() || name.is_empty() || row.owner_name.trim().is_empty() {
+        return Err(AppError::BadRequest("ci_code, name, dan owner_name wajib diisi".into()));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let previous = sqlx::query_as::<_, ConfigurationItem>(&format!(
+        "SELECT {CI_COLUMNS} FROM configuration_items WHERE ci_code = $1 FOR UPDATE"
+    ))
+    .bind(&ci_code)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let item = sqlx::query_as::<_, ConfigurationItem>(&format!(
+        r#"
+        INSERT INTO configuration_items AS c (
+            ci_code, name, ci_type, status, environment, owner_name, owner_email,
+            custodian_name, department, location, vendor, ip_address, hostname, version,
+            confidentiality, integrity, availability, data_classification, iso_control_ref,
+            created_by, updated_by
+        ) VALUES (
+            $1, $2, $3, COALESCE($4, 'active'), COALESCE($5, 'production'), $6, $7,
+            $8, $9, $10, $11, $12, $13, $14,
+            COALESCE($15, 'medium'), COALESCE($16, 'medium'), COALESCE($17, 'medium'),
+            COALESCE($18, 'internal'), COALESCE($19, 'A.5.9'), $20, $20
+        )
+        ON CONFLICT (ci_code) DO UPDATE SET
+            name = $2,
+            ci_type = $3,
+            status = COALESCE($4, c.status),
+            environment = COALESCE($5, c.environment),
+            owner_name = $6,
+            owner_email = COALESCE($7, c.owner_email),
+            custodian_name = COALESCE($8, c.custodian_name),
+            department = COALESCE($9, c.department),
+            location = COALESCE($10, c.location),
+            vendor = COALESCE($11, c.vendor),
+            ip_address = COALESCE($12, c.ip_address),
+            hostname = COALESCE($13, c.hostname),
+            version = COALESCE($14, c.version),
+            confidentiality = COALESCE($15, c.confidentiality),
+            integrity = COALESCE($16, c.integrity),
+            availability = COALESCE($17, c.availability),
+            data_classification = COALESCE($18, c.data_classification),
+            iso_control_ref = COALESCE($19, c.iso_control_ref),
+            updated_by = $20,
+            updated_at = NOW()
+        RETURNING {CI_COLUMNS}
+        "#
+    ))
+    .bind(&ci_code)
+    .bind(name)
+    .bind(row.ci_type.trim().to_lowercase())
+    .bind(lower(row.status))
+    .bind(lower(row.environment))
+    .bind(row.owner_name.trim())
+    .bind(row.owner_email)
+    .bind(row.custodian_name)
+    .bind(row.department)
+    .bind(row.location)
+    .bind(row.vendor)
+    .bind(row.ip_address)
+    .bind(row.hostname)
+    .bind(row.version)
+    .bind(lower(row.confidentiality))
+    .bind(lower(row.integrity))
+    .bind(lower(row.availability))
+    .bind(lower(row.data_classification))
+    .bind(row.iso_control_ref)
+    .bind(user.id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO ci_history (ci_id, changed_by, change_type, previous_state, new_state, summary) VALUES ($1, $2, 'imported', $3, $4, $5)",
+    )
+    .bind(item.id)
+    .bind(user.id)
+    .bind(previous.and_then(|p| serde_json::to_value(p).ok()))
+    .bind(serde_json::to_value(&item).ok())
+    .bind(format!("CI {} diimpor dari CSV oleh {}", item.ci_code, user.email))
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn import_cis_csv(
     State(state): State<AppState>,
     auth_user: AuthUser,
@@ -131,58 +230,10 @@ pub async fn import_cis_csv(
 
     for (idx, result) in rdr.deserialize::<CsvImportRow>().enumerate() {
         match result {
-            Ok(row) => {
-                let res = sqlx::query(
-                    r#"
-                    INSERT INTO configuration_items (
-                        ci_code, name, ci_type, status, environment, owner_name, owner_email,
-                        custodian_name, department, location, vendor, ip_address, hostname, version,
-                        confidentiality, integrity, availability, data_classification, iso_control_ref,
-                        created_by, updated_by
-                    ) VALUES (
-                        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20
-                    )
-                    ON CONFLICT (ci_code) DO UPDATE SET
-                        name = EXCLUDED.name,
-                        ci_type = EXCLUDED.ci_type,
-                        status = EXCLUDED.status,
-                        environment = EXCLUDED.environment,
-                        owner_name = EXCLUDED.owner_name,
-                        owner_email = EXCLUDED.owner_email,
-                        department = EXCLUDED.department,
-                        location = EXCLUDED.location,
-                        updated_by = EXCLUDED.updated_by,
-                        updated_at = NOW()
-                    "#,
-                )
-                .bind(row.ci_code.trim().to_uppercase())
-                .bind(row.name.trim())
-                .bind(row.ci_type.trim().to_lowercase())
-                .bind(row.status.unwrap_or_else(|| "active".into()).to_lowercase())
-                .bind(row.environment.unwrap_or_else(|| "production".into()).to_lowercase())
-                .bind(row.owner_name.trim())
-                .bind(row.owner_email)
-                .bind(row.custodian_name)
-                .bind(row.department)
-                .bind(row.location)
-                .bind(row.vendor)
-                .bind(row.ip_address)
-                .bind(row.hostname)
-                .bind(row.version)
-                .bind(row.confidentiality.unwrap_or_else(|| "medium".into()).to_lowercase())
-                .bind(row.integrity.unwrap_or_else(|| "medium".into()).to_lowercase())
-                .bind(row.availability.unwrap_or_else(|| "medium".into()).to_lowercase())
-                .bind(row.data_classification.unwrap_or_else(|| "internal".into()).to_lowercase())
-                .bind(row.iso_control_ref.or_else(|| Some("A.5.9".into())))
-                .bind(auth_user.id)
-                .execute(&state.pool)
-                .await;
-
-                match res {
-                    Ok(_) => imported += 1,
-                    Err(e) => failed.push(format!("Baris {}: {}", idx + 2, e)),
-                }
-            }
+            Ok(row) => match import_row(&state, &auth_user, row).await {
+                Ok(()) => imported += 1,
+                Err(e) => failed.push(format!("Baris {}: {}", idx + 2, e)),
+            },
             Err(e) => failed.push(format!("Baris {}: format CSV tidak valid ({})", idx + 2, e)),
         }
     }
