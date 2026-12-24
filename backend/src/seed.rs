@@ -5,6 +5,26 @@ use uuid::Uuid;
 
 use crate::{auth::hash_password, error::AppResult};
 
+/// Membuat admin pertama dari ADMIN_EMAIL dan ADMIN_PASSWORD saat belum ada pengguna.
+async fn create_first_admin(pool: &PgPool) -> AppResult<()> {
+    let email = std::env::var("ADMIN_EMAIL").unwrap_or_default();
+    let password = std::env::var("ADMIN_PASSWORD").unwrap_or_default();
+    if email.trim().is_empty() || password.len() < 12 {
+        tracing::warn!("Belum ada pengguna. Isi ADMIN_EMAIL dan ADMIN_PASSWORD (minimal 12 karakter), lalu jalankan ulang.");
+        return Ok(());
+    }
+
+    sqlx::query(
+        "INSERT INTO users (email, full_name, password_hash, role) VALUES (LOWER($1), 'Admin', $2, 'admin')",
+    )
+    .bind(email.trim())
+    .bind(hash_password(&password)?)
+    .execute(pool)
+    .await?;
+    tracing::info!("Admin pertama dibuat. Hapus ADMIN_PASSWORD dari .env.");
+    Ok(())
+}
+
 pub async fn seed_if_empty(pool: &PgPool) -> AppResult<()> {
     let user_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
         .fetch_one(pool)
@@ -14,6 +34,11 @@ pub async fn seed_if_empty(pool: &PgPool) -> AppResult<()> {
         return Ok(());
     }
 
+    if std::env::var("SEED_DEMO_DATA").as_deref() != Ok("true") {
+        return create_first_admin(pool).await;
+    }
+
+    tracing::warn!("SEED_DEMO_DATA aktif: akun contoh memakai password yang diketahui umum. Jangan dipakai di server.");
     tracing::info!("Seeding initial Sentinel CMDB users, CIs, relationships, and RFCs...");
 
     let admin_id = Uuid::new_v4();

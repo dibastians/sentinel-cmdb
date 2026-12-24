@@ -30,8 +30,8 @@ type Tab = 'dashboard' | 'cis' | 'graph' | 'iso' | 'changes' | 'audit' | 'users'
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [loginEmail, setLoginEmail] = useState('admin@cmdb.local');
-  const [loginPassword, setLoginPassword] = useState('ChangeMeAdmin!123');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -165,6 +165,7 @@ export default function App() {
     try {
       const res = await api.login(loginEmail, loginPassword);
       setToken(res.token);
+      setLoginPassword('');
       setUser(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login gagal');
@@ -302,9 +303,6 @@ export default function App() {
           <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
             Masuk
           </button>
-          <p style={{ marginTop: 18, marginBottom: 0, fontSize: 11.5 }}>
-            Default seed: <code>admin@cmdb.local</code> / <code>ops@cmdb.local</code> / <code>auditor@cmdb.local</code>
-          </p>
         </form>
       </div>
     );
@@ -685,7 +683,9 @@ export default function App() {
                         <div style={{ display: 'flex', gap: 6 }}>
                           {isAdmin && c.status === 'pending_approval' && (
                             <>
-                              <button className="btn btn-primary btn-sm" onClick={() => handleRfcStatus(c.id, 'approved')}>Approve</button>
+                              {c.requested_by_email !== user.email && (
+                                <button className="btn btn-primary btn-sm" onClick={() => handleRfcStatus(c.id, 'approved')}>Approve</button>
+                              )}
                               <button className="btn btn-danger btn-sm" onClick={() => handleRfcStatus(c.id, 'rejected')}>Reject</button>
                             </>
                           )}

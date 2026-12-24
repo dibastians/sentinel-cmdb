@@ -13,8 +13,13 @@ impl AppConfig {
         let database_url = env::var("DATABASE_URL")
             .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/sentinel_cmdb".to_string());
 
-        let jwt_secret = env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "dev-only-change-me-in-production-32bytes!".to_string());
+        // Tanpa nilai bawaan: kunci yang tertulis di repo public bisa dipakai siapa saja
+        // untuk membuat token admin palsu.
+        let jwt_secret = env::var("JWT_SECRET").unwrap_or_default();
+        assert!(
+            jwt_secret.len() >= 32,
+            "JWT_SECRET wajib diisi minimal 32 karakter acak. Lihat backend/.env.example."
+        );
 
         let port = env::var("PORT")
             .ok()
